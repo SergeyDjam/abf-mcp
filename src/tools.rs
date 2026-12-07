@@ -702,9 +702,7 @@ impl AbfMcpServer {
             .iter()
             .filter_map(|p| p.get("name").and_then(Value::as_str))
             .filter(|n| match key {
-                "build-platforms" => {
-                    n.contains("cooker") || n.contains("rosa") || n.contains("openmandriva")
-                }
+                "build-platforms" => n.contains("cooker") || n.contains("rosa"),
                 "save-to-platforms" => n.contains("_personal"),
                 _ => true,
             })
@@ -1235,15 +1233,6 @@ impl AbfMcpServer {
         }
         let parts: Vec<&str> = args.project.trim_end_matches('/').split('/').collect();
         let proj = match parts.as_slice() {
-            [n] if self
-                .state
-                .api
-                .abf_config()
-                .default_group
-                .contains("openmandriva") =>
-            {
-                n.to_string()
-            }
             [n] => format!("{}/{}", self.state.api.abf_config().default_group, n),
             [o, n] => format!("{}/{}", o, n),
             _ => {
@@ -1431,7 +1420,7 @@ impl AbfMcpServer {
         for endpoint in ["repository_projects_json", "repository_projects"] {
             if let Ok(value) = self.state.api.get(endpoint, &params).await {
                 // abf.rosa.ru: {"repository":{"projects":[...]}, "url": ...}
-                // OpenMandriva (plain): может быть {"projects":[...]}.
+                // Plain-endpoint (некоторые инсталляции ABF): может быть {"projects":[...]}.
                 let items = value
                     .get("projects")
                     .or_else(|| value.get("repository").and_then(|r| r.get("projects")))

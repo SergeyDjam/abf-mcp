@@ -1,14 +1,14 @@
 # abf-mcp — MCP‑сервер для ABF
 
-Версия **0.4.0** · [CHANGELOG](CHANGELOG.md) · [GPLv3](LICENSE) ·
+Версия **0.4.2** · [CHANGELOG](CHANGELOG.md) · [GPLv3](LICENSE) ·
 [Бэклог](BACKLOG.md)
 
-MCP‑сервер для сборочной фермы ABF (abf.openmandriva.org / ROSA ABF). Даёт
-AI‑агентам типизированный доступ к ABF API, FileStore, git‑операциям и полному
-циклу сборки с использованием моделей Ollama.
+MCP‑сервер для сборочной фермы ABF. Даёт AI‑агентам типизированный доступ к
+ABF API, FileStore, git‑операциям и полному циклу сборки с использованием
+моделей Ollama.
 
-Ядро HTTP‑клиента переиспользуется из [`rabf`](../rabf) — отдельной копии
-API‑логики нет.
+Эталонный клиент для сверки API — `abf-console-client`. Ядро HTTP‑клиента
+переиспользуется из [`rabf`](../rabf) — отдельной копии API‑логики нет.
 
 ## Возможности
 
@@ -50,13 +50,62 @@ ABF_MCP_CONFIG=/etc/abf-mcp.toml ./target/release/abf-mcp
 Перед запуском должен быть настроен `rabf` (`~/.config/abf/config.toml` или
 `~/.abfcfg`) либо путь к его конфигу указан в `[rabf].config`.
 
+### Docker
+
+Контекст сборки должен содержать **и `rabf/`, и `abf-mcp/`**:
+
+```sh
+# из каталога, где лежат rabf/ и abf-mcp/
+docker build -f abf-mcp/Dockerfile -t abf-mcp .
+
+docker run --rm -p 8223:8223 \
+  -v "$PWD/abf-mcp/config.toml:/etc/abf-mcp/config.toml:ro" \
+  -v "$PWD/rabf-config.toml:/etc/abf/config.toml:ro" \
+  abf-mcp
+```
+
+В контейнере в `[mcp]` укажите `http_host = "0.0.0.0"`
+(иначе `127.0.0.1` будет виден только внутри контейнера) и:
+
+```toml
+[rabf]
+config = "/etc/abf/config.toml"
+```
+
+### systemd
+
+```sh
+sudo install -Dm755 target/release/abf-mcp /usr/local/bin/abf-mcp
+sudo useradd --system --user-group --home /var/lib/abf-mcp --shell /usr/sbin/nologin abf-mcp
+sudo install -Dm644 packaging/abf-mcp.service /etc/systemd/system/abf-mcp.service
+sudo install -Dm644 config.toml /etc/abf-mcp/config.toml
+sudo systemctl daemon-reload
+sudo systemctl enable --now abf-mcp
+```
+
+`abf-mcp.service` использует `ProtectHome=true`, поэтому конфиг `rabf` должен
+быть доступен из `/etc`, например:
+
+```toml
+[rabf]
+config = "/etc/abf/config.toml"
+```
+
+Проверка:
+
+```sh
+systemctl status abf-mcp
+journalctl -u abf-mcp -f
+curl -s http://127.0.0.1:8223/health
+```
+
 ### Транспорты
 
 ```toml
 [mcp]
 transports = ["stdio"]              # или ["stdio", "http"]
 http_host = "127.0.0.1"
-http_port = 8123
+http_port = 8223
 bearer_token = { source = "env", value = "ABF_MCP_TOKEN" }
 ```
 
@@ -66,14 +115,14 @@ HTTP‑эндпоинт: `POST http://<host>:<port>/mcp`. Если задан `b
 Проверка, что порт слушается:
 
 ```sh
-curl -s http://127.0.0.1:8123/health
-# {"status":"ok","name":"abf-mcp","version":"0.4.0"}
+curl -s http://127.0.0.1:8223/health
+# {"status":"ok","name":"abf-mcp","version":"0.4.2"}
 ```
 
 Ручной MCP‑запрос:
 
 ```sh
-curl -sS -X POST http://127.0.0.1:8123/mcp \
+curl -sS -X POST http://127.0.0.1:8223/mcp \
   -H 'Content-Type: application/json' \
   -H 'Accept: application/json, text/event-stream' \
   -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"curl","version":"1"}}}'

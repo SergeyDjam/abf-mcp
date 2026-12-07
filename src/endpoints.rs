@@ -25,7 +25,7 @@ pub fn path(name: &str, params: &[(&str, &str)]) -> Option<String> {
         "repo_add_project" => "/api/v1/repositories/{id}/add_project.json",
         "repo_remove_project" => "/api/v1/repositories/{id}/remove_project.json",
         "repository_by_id" => "/api/v1/repositories/{id}.json",
-        // Основной вариант (packaging-tools/OpenMandriva): без `.json`.
+        // Основной вариант (plain endpoint, встречается в некоторых ABF): без `.json`.
         "repository_projects" => "/api/v1/repositories/{id}/projects",
         // Старый вариант из abf-console-client; используется как fallback.
         "repository_projects_json" => "/api/v1/repositories/{id}/projects.json",

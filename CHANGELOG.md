@@ -10,6 +10,34 @@
 
 - Агентский режим с tool calling (`/api/chat` + `tools`) — см. `BACKLOG.md`.
 
+## [0.4.2] — 2026-12-08
+
+### Changed
+
+- Проект позиционируется как независимый ABF MCP: убраны привязки к
+  конкретному дистрибутиву/вендору. `abf-console-client` упоминается только
+  как эталон для сверки API.
+- `abf_git_clone`: убран special-case для одного вендора; имя проекта всегда
+  приводится к `[owner/]project`.
+- Метаданные Cargo, ссылки CHANGELOG и systemd `Documentation` переведены на
+  репозиторий проекта.
+
+## [0.4.1] — 2026-12-08
+
+### Added
+
+- `Dockerfile` — multi-stage сборка, `EXPOSE 8223`, healthcheck `/health`,
+  непривилегированный пользователь.
+- `packaging/abf-mcp.service` — systemd unit с sandboxing.
+- CI адаптирован под `abf-mcp`: fmt/build/test/clippy, GNU/musl/Alpine
+  сборки, Docker-образ, release-артефакты и `SHA256SUMS`.
+  Для отдельного репозитория `rabf` задаётся `RABF_REPOSITORY`.
+
+### Changed
+
+- Порт HTTP по умолчанию изменён с `8123` на **`8223`** во всех конфигах,
+  примерах и документации.
+
 ## [0.4.0] — 2026-12-07
 
 Сверка с документацией ABF API 2015 года (`abf-doc-master`).
@@ -74,7 +102,7 @@
 - `abf_export_repository_projects` использует то же извлечение и больше не
   экспортирует пустой файл.
 - Добавлен fallback на plain-endpoint `/repositories/{id}/projects` для
-  инсталляций, где `.json`-вариант не поддерживается (OpenMandriva).
+  инсталляций, где `.json`-вариант не поддерживается (некоторые ABF).
 
 ## [0.2.0] — 2026-12-07
 
@@ -143,5 +171,5 @@
 - 11 тестов: конфиг, загрузка из `rabf`, эндпоинты, состояние цикла,
   регистрация инструментов/промптов, write-gate.
 
-[Unreleased]: https://github.com/OpenMandrivaSoftware/abf-console-client/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/OpenMandrivaSoftware/abf-console-client/releases/tag/abf-mcp-v0.1.0
+[Unreleased]: https://github.com/SergeyDjam/abf-mcp/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/SergeyDjam/abf-mcp/releases/tag/v0.1.0

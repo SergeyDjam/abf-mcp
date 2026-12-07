@@ -1,12 +1,12 @@
 [package]
 name = "abf-mcp"
-version = "0.4.0"
+version = "0.4.2"
 edition = "2021"
-description = "MCP server for ABF (abf.openmandriva.org / ROSA build farm)"
+description = "MCP server for ABF build farm"
 license = "GPL-3.0-only"
 readme = "README.md"
-repository = "https://github.com/OpenMandrivaSoftware/abf-console-client"
-keywords = ["abf", "mcp", "altlinux", "rosa", "rpm"]
+repository = "https://github.com/SergeyDjam/abf-mcp"
+keywords = ["abf", "mcp", "build-farm", "rpm", "rust"]
 authors = ["ABF community"]
 
 [dependencies]

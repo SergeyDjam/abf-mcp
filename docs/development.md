@@ -17,6 +17,55 @@ cargo clippy --all-targets --locked -- -D warnings
 `abf-mcp` использует `rabf` как path-зависимость; при изменениях в `rabf`
 проверяйте оба crate.
 
+## CI
+
+Workflow: `.github/workflows/ci.yml`.
+
+- `test` — fmt, build, test, clippy.
+- `build-gnu` — x86_64/i686/aarch64.
+- `build-musl-static` — x86_64/i686/aarch64/armv7 через `cross`.
+- `build-alpine` — нативная musl-сборка.
+- `docker` — сборка образа.
+- `release` — артефакты и `SHA256SUMS` по тегам `v*` / `abf-mcp-v*`.
+
+Если `rabf` не лежит рядом (`../rabf`), задайте repository variable:
+
+```
+RABF_REPOSITORY=owner/repo   # или полный URL
+RABF_REF=main                # необязательно
+```
+
+Workflow склонирует `rabf` в `../rabf`. Если переменная не задана и `../rabf`
+нет — job падает с понятной ошибкой.
+
+## Docker
+
+```sh
+# из каталога, где лежат rabf/ и abf-mcp/
+docker build -f abf-mcp/Dockerfile -t abf-mcp .
+docker run --rm -p 8223:8223 \
+  -v "$PWD/abf-mcp/config.toml:/etc/abf-mcp/config.toml:ro" \
+  -v "$PWD/rabf-config.toml:/etc/abf/config.toml:ro" abf-mcp
+```
+
+В контейнере `[mcp].http_host = "0.0.0.0"`, `[rabf].config =
+"/etc/abf/config.toml"`. Порт по умолчанию — **8223**.
+
+## systemd
+
+Unit: `packaging/abf-mcp.service`.
+
+```sh
+sudo install -Dm755 target/release/abf-mcp /usr/local/bin/abf-mcp
+sudo useradd --system --user-group --home /var/lib/abf-mcp --shell /usr/sbin/nologin abf-mcp
+sudo install -Dm644 packaging/abf-mcp.service /etc/systemd/system/abf-mcp.service
+sudo install -Dm644 config.toml /etc/abf-mcp/config.toml
+sudo systemctl daemon-reload && sudo systemctl enable --now abf-mcp
+```
+
+`ProtectHome=true`: конфиг `rabf` держите в `/etc/abf/config.toml` и указывайте
+`[rabf].config`.
+
 ## Структура
 
 ```
@@ -30,6 +79,9 @@ src/
   cycle.rs      — состояние и полный цикл
   tools.rs      — инструменты, промпты, ресурсы, ServerHandler
 docs/           — архитектура, конфигурация, инструменты
+Dockerfile      — multi-stage образ (порт 8223)
+packaging/      — systemd unit
+.github/        — CI
 ```
 
 ## Версионирование

@@ -1,0 +1,275 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+    tags: ['v*', 'abf-mcp-v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RABF_REPOSITORY: ${{ vars.RABF_REPOSITORY }}
+  RABF_REF: ${{ vars.RABF_REF || 'main' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Prepare rabf dependency
+        run: |
+          set -euo pipefail
+          if [ -f ../rabf/Cargo.toml ]; then
+            echo "Using sibling ../rabf"
+            exit 0
+          fi
+          if [ -z "${RABF_REPOSITORY}" ]; then
+            echo "::error::rabf crate not found at ../rabf."
+            echo "::error::Set repository variable RABF_REPOSITORY to the repository containing the rabf crate."
+            exit 1
+          fi
+          case "${RABF_REPOSITORY}" in
+            http*|git@*) url="${RABF_REPOSITORY}" ;;
+            *) url="https://github.com/${RABF_REPOSITORY}.git" ;;
+          esac
+          git clone --depth 1 --branch "${RABF_REF}" "${url}" ../rabf
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Format
+        run: cargo fmt --all -- --check
+
+      - name: Build
+        run: cargo build --release --locked
+
+      - name: Test
+        run: cargo test --release --locked
+
+      - name: Clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+  build-gnu:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            apt: ""
+            linker: ""
+          - target: i686-unknown-linux-gnu
+            apt: gcc-multilib
+            linker: gcc
+          - target: aarch64-unknown-linux-gnu
+            apt: gcc-aarch64-linux-gnu
+            linker: aarch64-linux-gnu-gcc
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Prepare rabf dependency
+        run: |
+          set -euo pipefail
+          if [ -f ../rabf/Cargo.toml ]; then exit 0; fi
+          if [ -z "${RABF_REPOSITORY}" ]; then
+            echo "::error::rabf crate not found at ../rabf. Set RABF_REPOSITORY."
+            exit 1
+          fi
+          case "${RABF_REPOSITORY}" in
+            http*|git@*) url="${RABF_REPOSITORY}" ;;
+            *) url="https://github.com/${RABF_REPOSITORY}.git" ;;
+          esac
+          git clone --depth 1 --branch "${RABF_REF}" "${url}" ../rabf
+
+      - name: Install cross compiler
+        if: matrix.apt != ''
+        run: sudo apt-get update && sudo apt-get install -y ${{ matrix.apt }}
+
+      - name: Install Rust target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - name: Configure linker
+        if: matrix.linker != ''
+        run: |
+          NAME=$(echo "${{ matrix.target }}" | tr '[:lower:]-' '[:upper:]_')
+          echo "CARGO_TARGET_${NAME}_LINKER=${{ matrix.linker }}" >> "$GITHUB_ENV"
+          if [ "${{ matrix.target }}" = "i686-unknown-linux-gnu" ]; then
+            echo "RUSTFLAGS=-C link-arg=-m32" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build
+        run: cargo build --release --locked --target ${{ matrix.target }}
+
+      - name: Stage artifact
+        run: |
+          mkdir -p dist
+          cp "target/${{ matrix.target }}/release/abf-mcp" \
+             "dist/abf-mcp-${{ matrix.target }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: abf-mcp-${{ matrix.target }}
+          path: dist/*
+
+  build-musl-static:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-musl
+          - target: i686-unknown-linux-musl
+          - target: aarch64-unknown-linux-musl
+          - target: armv7-unknown-linux-musleabihf
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Prepare rabf dependency
+        run: |
+          set -euo pipefail
+          if [ -f ../rabf/Cargo.toml ]; then exit 0; fi
+          if [ -z "${RABF_REPOSITORY}" ]; then
+            echo "::error::rabf crate not found at ../rabf. Set RABF_REPOSITORY."
+            exit 1
+          fi
+          case "${RABF_REPOSITORY}" in
+            http*|git@*) url="${RABF_REPOSITORY}" ;;
+            *) url="https://github.com/${RABF_REPOSITORY}.git" ;;
+          esac
+          git clone --depth 1 --branch "${RABF_REF}" "${url}" ../rabf
+
+      - name: Install cross
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cross
+
+      - name: Build static musl
+        run: cross build --release --locked --target ${{ matrix.target }}
+
+      - name: Stage artifact
+        run: |
+          mkdir -p dist
+          cp "target/${{ matrix.target }}/release/abf-mcp" \
+             "dist/abf-mcp-${{ matrix.target }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: abf-mcp-${{ matrix.target }}
+          path: dist/*
+
+  build-alpine:
+    runs-on: ubuntu-latest
+    container: alpine:3.24
+    steps:
+      - name: Install git for checkout
+        run: apk add --no-cache git
+
+      - uses: actions/checkout@v4
+
+      - name: Prepare rabf dependency
+        run: |
+          set -euo pipefail
+          if [ -f ../rabf/Cargo.toml ]; then exit 0; fi
+          if [ -z "${RABF_REPOSITORY}" ]; then
+            echo "::error::rabf crate not found at ../rabf. Set RABF_REPOSITORY."
+            exit 1
+          fi
+          case "${RABF_REPOSITORY}" in
+            http*|git@*) url="${RABF_REPOSITORY}" ;;
+            *) url="https://github.com/${RABF_REPOSITORY}.git" ;;
+          esac
+          git clone --depth 1 --branch "${RABF_REF}" "${url}" ../rabf
+
+      - name: Install build tools
+        run: apk add --no-cache build-base rust cargo tar coreutils
+
+      - name: Build static musl (Alpine)
+        run: cargo build --release --locked
+
+      - name: Test
+        run: cargo test --release --locked
+
+      - name: Stage artifact
+        run: |
+          mkdir -p dist
+          cp target/release/abf-mcp dist/abf-mcp-x86_64-alpine3.24-musl
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: abf-mcp-x86_64-alpine3.24-musl
+          path: dist/*
+
+  docker:
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Prepare rabf dependency
+        run: |
+          set -euo pipefail
+          if [ -f ../rabf/Cargo.toml ]; then exit 0; fi
+          if [ -z "${RABF_REPOSITORY}" ]; then
+            echo "::error::rabf crate not found at ../rabf. Set RABF_REPOSITORY."
+            exit 1
+          fi
+          case "${RABF_REPOSITORY}" in
+            http*|git@*) url="${RABF_REPOSITORY}" ;;
+            *) url="https://github.com/${RABF_REPOSITORY}.git" ;;
+          esac
+          git clone --depth 1 --branch "${RABF_REF}" "${url}" ../rabf
+
+      - name: Prepare docker context
+        run: |
+          set -euo pipefail
+          CONTEXT="${RUNNER_TEMP}/abf-mcp-docker"
+          rm -rf "${CONTEXT}"
+          mkdir -p "${CONTEXT}/abf-mcp"
+          tar --exclude=.git --exclude=target --exclude=dist -cf - . \
+            | tar -C "${CONTEXT}/abf-mcp" -xf -
+          cp -a ../rabf "${CONTEXT}/rabf"
+          cp Dockerfile "${CONTEXT}/Dockerfile"
+
+      - name: Build image
+        run: docker build -t abf-mcp:ci "${RUNNER_TEMP}/abf-mcp-docker"
+
+  release:
+    if: >-
+      startsWith(github.ref, 'refs/tags/v') ||
+      startsWith(github.ref, 'refs/tags/abf-mcp-v')
+    needs: [build-gnu, build-musl-static, build-alpine]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums
+        run: |
+          cd dist
+          sha256sum * > SHA256SUMS
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
+          fail_on_unmatched_files: false

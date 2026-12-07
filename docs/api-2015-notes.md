@@ -49,7 +49,7 @@
 ## Расхождения и осторожность
 
 - Документация говорит, что все URL заканчиваются `.json`. На практике
-  OpenMandriva packaging-tools использует
+  сторонний `packaging-tools` использует
   `/api/v1/repositories/10/projects` **без** `.json`. MCP пробует `.json`,
   затем plain-endpoint.
 - `GET /api/v1/platforms.json` на `abf.rosa.ru` периодически отдаёт 500;
@@ -60,6 +60,23 @@
   поведению клиента (`0/6000/8000/11000/12000`).
 - `auto_create_container` в документации по умолчанию `false`, а
   `abf-console-client`/`rabf` ставят `true`; MCP использует `rabf`.
+
+## Проверено на живом abf.rosa.ru (2026-12-07)
+
+| Endpoint / инструмент | Результат |
+|---|---|
+| `abf_health` | ✅ `0.4.0`, `server_url`, `abf_url`, credentials |
+| `GET /user.json` → `abf_user_current` | ✅ id 28, `djam`, 2357 проектов |
+| `GET /groups.json` → `abf_group_list` | ✅ 19 групп |
+| `GET /projects/195833/members.json` → `abf_members` | ✅ 1 участник |
+| `GET /platforms/platforms_for_build.json` | ✅ 10 платформ |
+| `GET /repositories/32/projects.json` | ✅ проекты `djam/*`, пагинация работает |
+| `GET /build_lists.json?filter[...]` | ✅ фильтры и project build lists |
+| `GET /pull_requests.json?filter=all` | ✅ список PR |
+| `GET /projects/195833/pull_requests.json` | ⚠️ 404 (у проекта нет PR либо endpoint недоступен) |
+
+Вывод: `pull_request_list` полезен глобально с `filter: "all"`;
+project-specific вариант нужно проверять на проектах, где PR точно есть.
 
 ## Рекомендации на будущее
 

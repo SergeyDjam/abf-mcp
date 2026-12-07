@@ -59,7 +59,7 @@ fn default_host() -> String {
     "127.0.0.1".to_string()
 }
 fn default_port() -> u16 {
-    8123
+    8223
 }
 fn default_max_response() -> usize {
     1024 * 1024
@@ -302,6 +302,21 @@ url = "http://127.0.0.1:11434"
 
         let _ = std::fs::remove_file(&rabf_path);
         let _ = std::fs::remove_file(&mcp_path);
+    }
+
+    #[test]
+    fn default_port_is_8223() {
+        assert_eq!(default_port(), 8223);
+        let cfg: Config = toml::from_str(
+            r#"
+[mcp]
+[ollama]
+url = "http://127.0.0.1:11434"
+[cycle]
+"#,
+        )
+        .unwrap();
+        assert_eq!(cfg.mcp.http_port, 8223);
     }
 
     #[test]

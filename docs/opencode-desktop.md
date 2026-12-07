@@ -139,7 +139,7 @@ opencode mcp list
 
 ```sh
 curl -s http://127.0.0.1:8223/health
-# {"status":"ok","name":"abf-mcp","version":"0.4.0"}
+# {"status":"ok","name":"abf-mcp","version":"0.4.2"}
 ```
 
 ## Имена инструментов

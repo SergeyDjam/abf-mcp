@@ -36,7 +36,7 @@ config = "/home/user/.config/abf/config.toml"
 |---|---|---|
 | `transports` | `["stdio"]` | `stdio` и/или `http` |
 | `http_host` | `127.0.0.1` | адрес HTTP-транспорта |
-| `http_port` | `8123` | порт HTTP-транспорта |
+| `http_port` | `8223` | порт HTTP-транспорта |
 | `bearer_token` | — | `SecretSpec` для `Authorization: Bearer` |
 | `enable_write` | `false` | разрешить write-tools |
 | `allowed_roots` | `[]` | каталоги для file/git-операций |

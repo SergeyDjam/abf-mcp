@@ -19,7 +19,7 @@ await tools.abf.abf_health({})
 {
   "status": "ok",
   "server": "abf-mcp",
-  "version": "0.4.0",
+  "version": "0.4.2",
   "server_url": "http://127.0.0.1:8223/mcp",
   "abf_url": "https://abf.rosa.ru",
   "credentials_configured": true
@@ -153,7 +153,7 @@ return JSON.stringify(out, null, 2);
 
 ## Критерий успеха
 
-- шаг 1 вернул `200` и `status: "ok"` (version 0.4.0);
+- шаг 1 вернул `200` и `status: "ok"` (version 0.4.2);
 - шаги 2–7 вернули данные без `error`;
 - ожидаемые ошибки из таблицы «Известные сбои» не учитываются.
 

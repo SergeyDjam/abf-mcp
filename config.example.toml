@@ -17,7 +17,7 @@
 [mcp]
 transports = ["stdio"]          # добавьте "http" для Streamable HTTP
 http_host = "127.0.0.1"
-http_port = 8123
+http_port = 8223
 # bearer_token = { source = "env", value = "ABF_MCP_TOKEN" }
 
 # Запись выключена по умолчанию. Включайте осознанно.

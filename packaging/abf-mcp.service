@@ -1,0 +1,40 @@
+[Unit]
+Description=ABF MCP server
+Documentation=https://github.com/SergeyDjam/abf-mcp
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=abf-mcp
+Group=abf-mcp
+WorkingDirectory=/var/lib/abf-mcp
+Environment=ABF_MCP_CONFIG=/etc/abf-mcp/config.toml
+ExecStart=/usr/local/bin/abf-mcp /etc/abf-mcp/config.toml
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+LimitNOFILE=65536
+
+# sandboxing
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+ReadWritePaths=/var/lib/abf-mcp /var/cache/abf-mcp /tmp
+StateDirectory=abf-mcp
+CacheDirectory=abf-mcp
+RuntimeDirectory=abf-mcp
+
+[Install]
+WantedBy=multi-user.target
