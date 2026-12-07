@@ -28,20 +28,25 @@ Workflow: `.github/workflows/ci.yml`.
 - `docker` — сборка образа.
 - `release` — артефакты и `SHA256SUMS` по тегам `v*` / `abf-mcp-v*`.
 
-Если `rabf` не лежит рядом (`../rabf`), задайте repository variable:
+Если `rabf` не лежит рядом (`../rabf`), workflow клонирует его из
+`SergeyDjam/rabf` (по умолчанию) в `../rabf`.
+
+Переопределение через repository variables:
 
 ```
-RABF_REPOSITORY=owner/repo   # или полный URL
-RABF_REF=main                # необязательно
+RABF_REPOSITORY=SergeyDjam/rabf   # owner/repo или полный URL, это дефолт
+RABF_REF=main                     # необязательно; пусто = default branch
 ```
 
-Workflow склонирует `rabf` в `../rabf`. Если переменная не задана и `../rabf`
-нет — job падает с понятной ошибкой.
+Логика вынесена в composite action
+`.github/actions/prepare-rabf/action.yml`.
 
 ## Docker
 
 ```sh
 # из каталога, где лежат rabf/ и abf-mcp/
+# если rabf нет рядом:
+# git clone https://github.com/SergeyDjam/rabf
 docker build -f abf-mcp/Dockerfile -t abf-mcp .
 docker run --rm -p 8223:8223 \
   -v "$PWD/abf-mcp/config.toml:/etc/abf-mcp/config.toml:ro" \

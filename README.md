@@ -56,6 +56,8 @@ ABF_MCP_CONFIG=/etc/abf-mcp.toml ./target/release/abf-mcp
 
 ```sh
 # из каталога, где лежат rabf/ и abf-mcp/
+# если rabf нет рядом:
+# git clone https://github.com/SergeyDjam/rabf
 docker build -f abf-mcp/Dockerfile -t abf-mcp .
 
 docker run --rm -p 8223:8223 \

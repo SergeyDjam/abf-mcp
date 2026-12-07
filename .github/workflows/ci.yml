@@ -12,32 +12,15 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  RABF_REPOSITORY: ${{ vars.RABF_REPOSITORY }}
-  RABF_REF: ${{ vars.RABF_REF || 'main' }}
+  RABF_REPOSITORY: ${{ vars.RABF_REPOSITORY || 'SergeyDjam/rabf' }}
+  RABF_REF: ${{ vars.RABF_REF }}
 
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Prepare rabf dependency
-        run: |
-          set -euo pipefail
-          if [ -f ../rabf/Cargo.toml ]; then
-            echo "Using sibling ../rabf"
-            exit 0
-          fi
-          if [ -z "${RABF_REPOSITORY}" ]; then
-            echo "::error::rabf crate not found at ../rabf."
-            echo "::error::Set repository variable RABF_REPOSITORY to the repository containing the rabf crate."
-            exit 1
-          fi
-          case "${RABF_REPOSITORY}" in
-            http*|git@*) url="${RABF_REPOSITORY}" ;;
-            *) url="https://github.com/${RABF_REPOSITORY}.git" ;;
-          esac
-          git clone --depth 1 --branch "${RABF_REF}" "${url}" ../rabf
+      - uses: ./.github/actions/prepare-rabf
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -75,20 +58,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Prepare rabf dependency
-        run: |
-          set -euo pipefail
-          if [ -f ../rabf/Cargo.toml ]; then exit 0; fi
-          if [ -z "${RABF_REPOSITORY}" ]; then
-            echo "::error::rabf crate not found at ../rabf. Set RABF_REPOSITORY."
-            exit 1
-          fi
-          case "${RABF_REPOSITORY}" in
-            http*|git@*) url="${RABF_REPOSITORY}" ;;
-            *) url="https://github.com/${RABF_REPOSITORY}.git" ;;
-          esac
-          git clone --depth 1 --branch "${RABF_REF}" "${url}" ../rabf
+      - uses: ./.github/actions/prepare-rabf
 
       - name: Install cross compiler
         if: matrix.apt != ''
@@ -138,20 +108,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Prepare rabf dependency
-        run: |
-          set -euo pipefail
-          if [ -f ../rabf/Cargo.toml ]; then exit 0; fi
-          if [ -z "${RABF_REPOSITORY}" ]; then
-            echo "::error::rabf crate not found at ../rabf. Set RABF_REPOSITORY."
-            exit 1
-          fi
-          case "${RABF_REPOSITORY}" in
-            http*|git@*) url="${RABF_REPOSITORY}" ;;
-            *) url="https://github.com/${RABF_REPOSITORY}.git" ;;
-          esac
-          git clone --depth 1 --branch "${RABF_REF}" "${url}" ../rabf
+      - uses: ./.github/actions/prepare-rabf
 
       - name: Install cross
         uses: taiki-e/install-action@v2
@@ -180,20 +137,7 @@ jobs:
         run: apk add --no-cache git
 
       - uses: actions/checkout@v4
-
-      - name: Prepare rabf dependency
-        run: |
-          set -euo pipefail
-          if [ -f ../rabf/Cargo.toml ]; then exit 0; fi
-          if [ -z "${RABF_REPOSITORY}" ]; then
-            echo "::error::rabf crate not found at ../rabf. Set RABF_REPOSITORY."
-            exit 1
-          fi
-          case "${RABF_REPOSITORY}" in
-            http*|git@*) url="${RABF_REPOSITORY}" ;;
-            *) url="https://github.com/${RABF_REPOSITORY}.git" ;;
-          esac
-          git clone --depth 1 --branch "${RABF_REF}" "${url}" ../rabf
+      - uses: ./.github/actions/prepare-rabf
 
       - name: Install build tools
         run: apk add --no-cache build-base rust cargo tar coreutils
@@ -219,20 +163,7 @@ jobs:
     needs: test
     steps:
       - uses: actions/checkout@v4
-
-      - name: Prepare rabf dependency
-        run: |
-          set -euo pipefail
-          if [ -f ../rabf/Cargo.toml ]; then exit 0; fi
-          if [ -z "${RABF_REPOSITORY}" ]; then
-            echo "::error::rabf crate not found at ../rabf. Set RABF_REPOSITORY."
-            exit 1
-          fi
-          case "${RABF_REPOSITORY}" in
-            http*|git@*) url="${RABF_REPOSITORY}" ;;
-            *) url="https://github.com/${RABF_REPOSITORY}.git" ;;
-          esac
-          git clone --depth 1 --branch "${RABF_REF}" "${url}" ../rabf
+      - uses: ./.github/actions/prepare-rabf
 
       - name: Prepare docker context
         run: |

@@ -10,6 +10,12 @@
 
 - Агентский режим с tool calling (`/api/chat` + `tools`) — см. `BACKLOG.md`.
 
+### Changed
+
+- CI: `rabf` по умолчанию клонируется из `SergeyDjam/rabf` в `../rabf`
+  (composite action `.github/actions/prepare-rabf`). Переопределяется
+  переменными `RABF_REPOSITORY` / `RABF_REF`.
+
 ## [0.4.2] — 2026-12-08
 
 ### Changed

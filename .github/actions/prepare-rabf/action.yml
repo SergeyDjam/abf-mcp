@@ -1,0 +1,27 @@
+name: Prepare rabf dependency
+description: Ensure the rabf crate is available next to abf-mcp (../rabf)
+
+runs:
+  using: composite
+  steps:
+    - name: Checkout or clone rabf
+      shell: sh
+      run: |
+        set -eu
+        if [ -f ../rabf/Cargo.toml ]; then
+          echo "Using sibling ../rabf"
+          exit 0
+        fi
+
+        repo="${RABF_REPOSITORY:-SergeyDjam/rabf}"
+        ref="${RABF_REF:-}"
+        case "$repo" in
+          http*|git@*) url="$repo" ;;
+          *) url="https://github.com/${repo}.git" ;;
+        esac
+
+        if [ -n "$ref" ]; then
+          git clone --depth 1 --branch "$ref" "$url" ../rabf
+        else
+          git clone --depth 1 "$url" ../rabf
+        fi
