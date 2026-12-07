@@ -1,0 +1,33 @@
+[package]
+name = "abf-mcp"
+version = "0.4.0"
+edition = "2021"
+description = "MCP server for ABF (abf.openmandriva.org / ROSA build farm)"
+license = "GPL-3.0-only"
+readme = "README.md"
+repository = "https://github.com/OpenMandrivaSoftware/abf-console-client"
+keywords = ["abf", "mcp", "altlinux", "rosa", "rpm"]
+authors = ["ABF community"]
+
+[dependencies]
+rabf = { path = "../rabf", default-features = false, features = ["rustls"] }
+rmcp = { version = "3", default-features = false, features = [
+    "server",
+    "macros",
+    "schemars",
+    "transport-io",
+    "transport-streamable-http-server",
+    "transport-streamable-http-server-session",
+] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+schemars = "1"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "multipart", "rustls-tls"] }
+thiserror = "1"
+dirs = "5"
+axum = "0.8"
+tracing = "0.1"
+tracing-subscriber = "0.3"
+

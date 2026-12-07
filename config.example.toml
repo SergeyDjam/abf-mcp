@@ -1,0 +1,50 @@
+# Настройки MCP-сервера ABF.
+#
+# Читаются один раз при запуске:
+#   ABF_MCP_CONFIG=/path/to/config.toml abf-mcp
+# или:
+#   abf-mcp /path/to/config.toml
+#
+# ABF-параметры (URL, FileStore, логин/пароль, группа, платформа) живут
+# в конфиге `rabf` — здесь они не дублируются. Пути ABF API — детерминированная
+# часть протокола и заданы в коде (`src/endpoints.rs`).
+
+[rabf]
+# Необязательно. Если не задано — штатный поиск rabf:
+#   ~/.config/abf/config.toml, затем ~/.abfcfg
+# config = "/home/user/.config/abf/config.toml"
+
+[mcp]
+transports = ["stdio"]          # добавьте "http" для Streamable HTTP
+http_host = "127.0.0.1"
+http_port = 8123
+# bearer_token = { source = "env", value = "ABF_MCP_TOKEN" }
+
+# Запись выключена по умолчанию. Включайте осознанно.
+enable_write = false
+# Пустой список = разрешены любые пути (не рекомендуется).
+# Сюда же должен входить каталог для abf_export_repository_projects.
+allowed_roots = ["/home/user/packages"]
+max_response_bytes = 1048576
+
+[ollama]
+enabled = false
+url = "http://127.0.0.1:11434"
+# Все имена моделей — только здесь.
+#
+# Tool-calling моделям НЕ нужен: они работают как советники (plan/explain/
+# changelog), а действия выполняет детерминированный код MCP-сервера.
+# Ollama вызывается через /api/generate (для planner/explainer — format="json").
+models = { planner = "llama3.1:8b", explainer = "llama3.1:8b", changelog = "qwen2.5-coder:7b" }
+timeout_sec = 60
+max_tokens = 4096
+temperature = 0.2
+
+[cycle]
+poll_interval_sec = 15
+timeout_sec = 3600
+max_retries = 2
+state_dir = "/tmp/abf_cache/cycles"
+
+# [agent] — агентский режим с tool calling появится после первого этапа.
+# Конфигурация и требования описаны в BACKLOG.md; сейчас секция не читается.
