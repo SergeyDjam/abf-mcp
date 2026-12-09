@@ -19,7 +19,7 @@ await tools.abf.abf_health({})
 {
   "status": "ok",
   "server": "abf-mcp",
-  "version": "0.4.2",
+  "version": "0.5.0",
   "server_url": "http://127.0.0.1:8223/mcp",
   "abf_url": "https://abf.rosa.ru",
   "credentials_configured": true
@@ -96,7 +96,22 @@ await tools.abf.abf_repository_projects({ repository_id: 32, page: 1, per_page: 
 Ожидаемо: непустой `items`, `has_more`, `next_page`. Листать по `next_page`,
 пока `has_more = true`.
 
-## 7. Экспорт CSV/JSON
+## 7. Файл и spec без clone
+
+```js
+await tools.abf.abf_project_file({
+  project: 'djam/0ad',
+  path: '0ad.spec',
+  branch: 'rosa2016.1',
+})
+
+await tools.abf.abf_spec_get({ project: 'djam/0ad', branch: 'rosa2016.1' })
+```
+
+Ожидаемо: `content` с текстом spec, `bytes`, `truncated: false`.
+Для одного файла не нужен `abf_git_clone`.
+
+## 8. Экспорт CSV/JSON
 
 ```js
 // Вариант 1: файл на стороне сервера (path внутри mcp.allowed_roots)
@@ -153,8 +168,8 @@ return JSON.stringify(out, null, 2);
 
 ## Критерий успеха
 
-- шаг 1 вернул `200` и `status: "ok"` (version 0.4.2);
-- шаги 2–7 вернули данные без `error`;
+- шаг 1 вернул `200` и `status: "ok"` (version 0.5.0);
+- шаги 2–8 вернули данные без `error`;
 - ожидаемые ошибки из таблицы «Известные сбои» не учитываются.
 
 Если всё выполнено — `abf-mcp` работоспособен и готов к интеграции.

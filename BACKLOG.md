@@ -5,7 +5,7 @@
 
 ## Этап 1 — MCP-сервер (done)
 
-- 45 инструментов, 3 промпта, ресурсы `abf://config` и `abf://cycle/{id}`.
+- 47 инструментов, 3 промпта, ресурсы `abf://config` и `abf://cycle/{id}`.
 - stdio + Streamable HTTP, Bearer-токен.
 - ABF-настройки — в конфиге `rabf`; пути API — в `src/endpoints.rs`.
 - Гейты записи, песочница путей, полный цикл `plan → build → poll → explain →

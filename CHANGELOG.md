@@ -16,6 +16,18 @@
   (composite action `.github/actions/prepare-rabf`). Переопределяется
   переменными `RABF_REPOSITORY` / `RABF_REF`.
 
+## [0.5.0] — 2026-12-08
+
+### Added
+
+- `abf_project_file` — чтение одного файла из git-проекта ABF через raw-URL
+  с Basic Auth, без `git clone`.
+- `abf_spec_get` — чтение `*.spec` из корня ветки: пробует `<project>.spec`,
+  затем сканирует HTML-листинг ветки; можно передать `path` явно.
+- Fallback на git, если raw-URL закрыт Anubis/бот-защитой: bare-кэш
+  `--filter=blob:none` в `/tmp/abf_cache/git` + `git show`.
+- Обновлены skill и команды OpenCode: `/abf-file`, `/abf-spec`.
+
 ## [0.4.2] — 2026-12-08
 
 ### Changed

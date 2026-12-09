@@ -7,7 +7,9 @@ use crate::error::{AppError, Result};
 use rabf::api::ApiClient;
 use rabf::config::AbfConfig;
 use serde_json::Value;
+use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::Arc;
 
 #[derive(Clone)]
@@ -199,6 +201,232 @@ impl AbfApi {
         })
         .await
     }
+
+    /// Прочитать произвольный URL ABF с Basic Auth (raw-файл git-проекта).
+    /// Не является частью `/api/v1`, поэтому URL строится вызывающим кодом.
+    pub async fn fetch_raw(&self, url: &str, max_bytes: usize) -> Result<RawFile> {
+        let cfg = self.abf_config.clone();
+        let url = url.to_string();
+        spawn(move || {
+            let client = ApiClient::new(cfg).map_err(|e| AppError::Config(e.to_string()))?;
+            let response = client.client.get(&url).send()?;
+            let status = response.status();
+            let content_type = response
+                .headers()
+                .get(reqwest::header::CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or("application/octet-stream")
+                .to_string();
+
+            if !status.is_success() {
+                let mut body = String::new();
+                let _ = response
+                    .take(4096)
+                    .read_to_string(&mut body)
+                    .map_err(|e| AppError::Api(e.to_string()));
+                return Err(AppError::Api(format!("HTTP {}: {}", status, body.trim())));
+            }
+
+            let mut buffer = Vec::new();
+            response
+                .take(max_bytes as u64 + 1)
+                .read_to_end(&mut buffer)
+                .map_err(|e| AppError::Api(e.to_string()))?;
+            let truncated = buffer.len() > max_bytes;
+            buffer.truncate(max_bytes);
+            let text = String::from_utf8_lossy(&buffer).to_string();
+            Ok(RawFile {
+                content_type,
+                text,
+                bytes: buffer.len(),
+                truncated,
+            })
+        })
+        .await
+    }
+
+    /// Fallback: прочитать файл через git-кэш (`git show`), если raw-URL
+    /// закрыт Anubis/бот-защитой.
+    pub async fn read_git_file(
+        &self,
+        owner: &str,
+        repo: &str,
+        branch: &str,
+        path: &str,
+        max_bytes: usize,
+    ) -> Result<RawFile> {
+        let cfg = self.abf_config.clone();
+        let owner = owner.to_string();
+        let repo = repo.to_string();
+        let branch = branch.to_string();
+        let path = path.to_string();
+        spawn(move || git_read_blocking(&cfg, &owner, &repo, &branch, &path, max_bytes)).await
+    }
+
+    /// Fallback: список *.spec в корне ветки через git-кэш.
+    pub async fn list_git_specs(
+        &self,
+        owner: &str,
+        repo: &str,
+        branch: &str,
+    ) -> Result<Vec<String>> {
+        let cfg = self.abf_config.clone();
+        let owner = owner.to_string();
+        let repo = repo.to_string();
+        let branch = branch.to_string();
+        spawn(move || git_list_specs_blocking(&cfg, &owner, &repo, &branch)).await
+    }
+}
+
+fn sanitize_segment(value: &str) -> String {
+    value
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect()
+}
+
+fn git_project_url(cfg: &AbfConfig, owner: &str, repo: &str) -> String {
+    let base = cfg.git_uri.trim_end_matches(['/', ':']);
+    let project = format!("{}/{}", owner, repo);
+    if base.starts_with("git@") {
+        format!("{}:{}.git", base, project)
+    } else {
+        format!("{}/{}.git", base, project)
+    }
+}
+
+fn git_cache_dir(owner: &str, repo: &str) -> PathBuf {
+    std::env::temp_dir()
+        .join("abf_cache")
+        .join("git")
+        .join(sanitize_segment(owner))
+        .join(format!("{}.git", sanitize_segment(repo)))
+}
+
+fn git_command() -> Command {
+    let mut command = Command::new("git");
+    command.env("GIT_TERMINAL_PROMPT", "0");
+    command
+}
+
+fn ensure_git_cache(cfg: &AbfConfig, owner: &str, repo: &str, branch: &str) -> Result<PathBuf> {
+    let cache = git_cache_dir(owner, repo);
+    let url = git_project_url(cfg, owner, repo);
+    if !cache.join("HEAD").exists() {
+        if let Some(parent) = cache.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| AppError::Api(e.to_string()))?;
+        }
+        let cache_arg = cache.to_string_lossy().to_string();
+        let mut clone = git_command();
+        clone.args([
+            "clone",
+            "--bare",
+            "--filter=blob:none",
+            "--depth",
+            "1",
+            "--branch",
+            branch,
+            &url,
+            &cache_arg,
+        ]);
+        let output = clone.output().map_err(|e| AppError::Api(e.to_string()))?;
+        if !output.status.success() {
+            let _ = std::fs::remove_dir_all(&cache);
+            let mut fallback = git_command();
+            fallback.args([
+                "clone", "--bare", "--depth", "1", "--branch", branch, &url, &cache_arg,
+            ]);
+            let output = fallback
+                .output()
+                .map_err(|e| AppError::Api(e.to_string()))?;
+            if !output.status.success() {
+                return Err(AppError::Api(format!(
+                    "git clone failed: {}",
+                    String::from_utf8_lossy(&output.stderr).trim()
+                )));
+            }
+        }
+    } else {
+        let cache_arg = cache.to_string_lossy().to_string();
+        let refspec = format!("+refs/heads/{}:refs/heads/{}", branch, branch);
+        let _ = git_command()
+            .args([
+                "-C", &cache_arg, "fetch", "--depth", "1", "origin", &refspec,
+            ])
+            .output();
+    }
+    Ok(cache)
+}
+
+fn git_read_blocking(
+    cfg: &AbfConfig,
+    owner: &str,
+    repo: &str,
+    branch: &str,
+    path: &str,
+    max_bytes: usize,
+) -> Result<RawFile> {
+    let cache = ensure_git_cache(cfg, owner, repo, branch)?;
+    let cache_arg = cache.to_string_lossy().to_string();
+    let spec = format!("refs/heads/{}:{}", branch, path.trim_start_matches('/'));
+    let output = git_command()
+        .args(["-C", &cache_arg, "show", &spec])
+        .output()
+        .map_err(|e| AppError::Api(e.to_string()))?;
+    if !output.status.success() {
+        return Err(AppError::Api(format!(
+            "git show failed: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        )));
+    }
+    let truncated = output.stdout.len() > max_bytes;
+    let bytes = &output.stdout[..output.stdout.len().min(max_bytes)];
+    Ok(RawFile {
+        content_type: "text/plain; charset=utf-8".to_string(),
+        text: String::from_utf8_lossy(bytes).to_string(),
+        bytes: bytes.len(),
+        truncated,
+    })
+}
+
+fn git_list_specs_blocking(
+    cfg: &AbfConfig,
+    owner: &str,
+    repo: &str,
+    branch: &str,
+) -> Result<Vec<String>> {
+    let cache = ensure_git_cache(cfg, owner, repo, branch)?;
+    let cache_arg = cache.to_string_lossy().to_string();
+    let reference = format!("refs/heads/{}", branch);
+    let output = git_command()
+        .args(["-C", &cache_arg, "ls-tree", "--name-only", &reference])
+        .output()
+        .map_err(|e| AppError::Api(e.to_string()))?;
+    if !output.status.success() {
+        return Err(AppError::Api(format!(
+            "git ls-tree failed: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        )));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter(|name| name.ends_with(".spec"))
+        .map(str::to_string)
+        .collect())
+}
+
+#[derive(Debug, Clone)]
+pub struct RawFile {
+    pub content_type: String,
+    pub text: String,
+    pub bytes: usize,
+    pub truncated: bool,
 }
 
 async fn spawn<T, F>(f: F) -> Result<T>
@@ -261,4 +489,63 @@ pub fn check_new_path(cfg: &Config, path: &str) -> Result<PathBuf> {
         }
     }
     Err(AppError::PathNotAllowed(path.to_string()))
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn git(args: &[&str], cwd: &Path) {
+        let status = Command::new("git")
+            .args(args)
+            .current_dir(cwd)
+            .env("GIT_AUTHOR_NAME", "test")
+            .env("GIT_AUTHOR_EMAIL", "test@example.invalid")
+            .env("GIT_COMMITTER_NAME", "test")
+            .env("GIT_COMMITTER_EMAIL", "test@example.invalid")
+            .status()
+            .unwrap();
+        assert!(status.success(), "git {:?} failed", args);
+    }
+
+    #[test]
+    fn git_fallback_reads_file_from_bare_repo() {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let base =
+            std::env::temp_dir().join(format!("abf-mcp-git-test-{}-{}", std::process::id(), nanos));
+        let work = base.join("work");
+        let owner = format!("owner{}", std::process::id());
+        let repo = format!("repo{}", nanos);
+        let bare = base
+            .join("remote")
+            .join(&owner)
+            .join(format!("{}.git", repo));
+        std::fs::create_dir_all(&work).unwrap();
+        std::fs::create_dir_all(bare.parent().unwrap()).unwrap();
+
+        git(&["init"], &work);
+        git(&["checkout", "-b", "test"], &work);
+        std::fs::write(work.join("pkg.spec"), "Name: pkg\nVersion: 1\n").unwrap();
+        git(&["add", "pkg.spec"], &work);
+        git(&["commit", "-m", "init"], &work);
+        git(
+            &[
+                "clone",
+                "--bare",
+                work.to_str().unwrap(),
+                bare.to_str().unwrap(),
+            ],
+            &base,
+        );
+
+        let mut cfg = AbfConfig::default();
+        cfg.git_uri = base.join("remote").to_string_lossy().to_string();
+        let file = git_read_blocking(&cfg, &owner, &repo, "test", "pkg.spec", 1024).unwrap();
+        assert!(file.text.contains("Name: pkg"));
+        assert!(!file.truncated);
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
 }

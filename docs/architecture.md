@@ -11,7 +11,7 @@ MCP client (OpenCode / Claude / Cursor)
         ▼
 ┌──────────────────────────────────────────────┐
 │ abf-mcp                                      │
-│  ├─ tools.rs        — 45 tools, 3 prompts    │
+│  ├─ tools.rs        — 47 tools, 3 prompts    │
 │  ├─ config.rs       — только настройки MCP   │
 │  ├─ endpoints.rs    — пути ABF API (код)     │
 │  ├─ api.rs          — обёртка над rabf       │

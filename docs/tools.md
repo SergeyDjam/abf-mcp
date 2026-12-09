@@ -1,6 +1,6 @@
 # Справочник инструментов
 
-Всего 45 инструментов. `readOnlyHint` — безопасное чтение; `destructiveHint` —
+Всего 47 инструментов. `readOnlyHint` — безопасное чтение; `destructiveHint` —
 изменяет состояние и требует `enable_write = true` и `confirm = true`.
 
 ## Чтение
@@ -12,6 +12,8 @@
 | `abf_owner_repositories` | `owner` | владелец → personal-платформы → репозитории |
 | `abf_repository_projects` | `repository_id`, `page?`, `per_page?` | проекты репозитория (серверная пагинация) |
 | `abf_project_get` | `name`, `include_refs?` | проект `[owner/]name` + git refs |
+| `abf_project_file` | `project`, `path`, `branch?`, `max_bytes?` | один файл через raw-URL, без clone |
+| `abf_spec_get` | `project`, `branch?`, `path?` | `.spec` из корня ветки, без clone |
 | `abf_platform_list` | `kind?` | платформы (фильтр по типу) |
 | `abf_platform_get` | `id` | платформа по id |
 | `abf_platform_list_for_build` | — | платформы, доступные для сборки |

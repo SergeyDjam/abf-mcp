@@ -246,6 +246,130 @@ impl AbfMcpServer {
     }
 
     #[tool(
+        description = "Read one file from an ABF git project (raw URL, Basic Auth) without cloning. \
+                       Example: project='djam/0ad', path='0ad.spec', branch='rosa2016.1'.",
+        annotations(read_only_hint = true, open_world_hint = true)
+    )]
+    pub async fn abf_project_file(
+        &self,
+        Parameters(args): Parameters<ProjectFileArgs>,
+    ) -> AppResult<CallToolResult> {
+        let max_bytes = args
+            .max_bytes
+            .unwrap_or(1024 * 1024)
+            .clamp(256, 8 * 1024 * 1024);
+        let (owner, repo, default_branch) = match self.project_meta(&args.project).await {
+            Ok(v) => v,
+            Err(e) => return Ok(e.to_tool_result()),
+        };
+        let branch = args.branch.unwrap_or(default_branch);
+        let path = args.path.trim_start_matches('/').to_string();
+        match self
+            .read_project_file(&owner, &repo, &branch, &path, max_bytes)
+            .await
+        {
+            Ok(raw) => Ok(self.response(Ok(json!({
+                "project": format!("{}/{}", owner, repo),
+                "branch": branch,
+                "path": path,
+                "content_type": raw.content_type,
+                "bytes": raw.bytes,
+                "truncated": raw.truncated,
+                "content": raw.text,
+            })))),
+            Err(e) => Ok(e.to_tool_result()),
+        }
+    }
+
+    #[tool(
+        description = "Read the RPM .spec file from the root of an ABF project branch without cloning. \
+                       Tries <project>.spec, then scans the branch listing for *.spec.",
+        annotations(read_only_hint = true, open_world_hint = true)
+    )]
+    pub async fn abf_spec_get(
+        &self,
+        Parameters(args): Parameters<SpecArgs>,
+    ) -> AppResult<CallToolResult> {
+        let (owner, repo, default_branch) = match self.project_meta(&args.project).await {
+            Ok(v) => v,
+            Err(e) => return Ok(e.to_tool_result()),
+        };
+        let branch = args.branch.unwrap_or(default_branch);
+        let api_url = &self.state.api.abf_config().api_url;
+
+        let mut candidates: Vec<String> = Vec::new();
+        if let Some(path) = args.path {
+            candidates.push(path);
+        } else {
+            candidates.push(format!("{}.spec", repo));
+            let listing_url = format!(
+                "{}/{}/{}/src/branch/{}/",
+                api_url.trim_end_matches('/'),
+                owner,
+                repo,
+                encode_ref(&branch)
+            );
+            let listing = self
+                .state
+                .api
+                .fetch_raw(&listing_url, 2 * 1024 * 1024)
+                .await;
+            if let Ok(raw) = listing {
+                if is_anubis(&raw.text) {
+                    if let Ok(specs) = self.state.api.list_git_specs(&owner, &repo, &branch).await {
+                        for path in specs {
+                            if !candidates.contains(&path) {
+                                candidates.push(path);
+                            }
+                        }
+                    }
+                } else {
+                    for path in extract_spec_paths(&raw.text) {
+                        if !candidates.contains(&path) {
+                            candidates.push(path);
+                        }
+                    }
+                }
+            } else if let Ok(specs) = self.state.api.list_git_specs(&owner, &repo, &branch).await {
+                for path in specs {
+                    if !candidates.contains(&path) {
+                        candidates.push(path);
+                    }
+                }
+            }
+        }
+
+        let mut last_error = None;
+        for path in &candidates {
+            match self
+                .read_project_file(&owner, &repo, &branch, path, 2 * 1024 * 1024)
+                .await
+            {
+                Ok(raw) => {
+                    return Ok(self.response(Ok(json!({
+                        "project": format!("{}/{}", owner, repo),
+                        "branch": branch,
+                        "path": path,
+                        "content_type": raw.content_type,
+                        "bytes": raw.bytes,
+                        "truncated": raw.truncated,
+                        "content": raw.text,
+                    }))))
+                }
+                Err(e) if e.code() == "ABF_NOT_FOUND" => last_error = Some(e),
+                Err(e) => last_error = Some(e),
+            }
+        }
+        Ok(last_error
+            .unwrap_or_else(|| {
+                AppError::BadRequest(
+                    "spec not found; pass path explicitly or check the branch".to_string(),
+                )
+            })
+            .to_tool_result())
+    }
+
+    #[tool(
         description = "List ABF platforms (optionally filtered by type)",
         annotations(read_only_hint = true, open_world_hint = true)
     )]
@@ -1555,6 +1679,60 @@ impl AbfMcpServer {
         )))
     }
 
+    /// Прочитать файл: raw-URL, при Anubis/ошибке — git fallback.
+    async fn read_project_file(
+        &self,
+        owner: &str,
+        repo: &str,
+        branch: &str,
+        path: &str,
+        max_bytes: usize,
+    ) -> AppResult<crate::api::RawFile> {
+        let url = raw_file_url(
+            &self.state.api.abf_config().api_url,
+            owner,
+            repo,
+            branch,
+            path,
+        );
+        match self.state.api.fetch_raw(&url, max_bytes).await {
+            Ok(raw) if !is_anubis(&raw.text) => Ok(raw),
+            _ => {
+                self.state
+                    .api
+                    .read_git_file(owner, repo, branch, path, max_bytes)
+                    .await
+            }
+        }
+    }
+
+    /// owner, project name и default_branch для raw-URL.
+    async fn project_meta(&self, name: &str) -> AppResult<(String, String, String)> {
+        let id = self.resolve_project_id(name).await?;
+        let json = self
+            .state
+            .api
+            .get("project_by_id", &[("id", id.to_string())])
+            .await?;
+        let project = json.get("project").cloned().unwrap_or(Value::Null);
+        let fullname = project
+            .get("fullname")
+            .and_then(Value::as_str)
+            .unwrap_or(name);
+        let (owner, repo) = fullname.split_once('/').unwrap_or(("", fullname));
+        let owner = if owner.is_empty() {
+            self.state.api.abf_config().default_group.clone()
+        } else {
+            owner.to_string()
+        };
+        let branch = project
+            .get("default_branch")
+            .and_then(Value::as_str)
+            .map(str::to_string)
+            .unwrap_or_else(|| self.state.api.abf_config().default_branch.clone());
+        Ok((owner, repo.to_string(), branch))
+    }
+
     async fn resolve_project_id(&self, name: &str) -> AppResult<i64> {
         let parts: Vec<&str> = name.trim_end_matches('/').split('/').collect();
         let (owner, project) = match parts.as_slice() {
@@ -1575,6 +1753,53 @@ impl AbfMcpServer {
             .and_then(Value::as_i64)
             .ok_or_else(|| AppError::Api("cannot resolve project id".to_string()))
     }
+}
+
+fn encode_ref(value: &str) -> String {
+    value
+        .replace('%', "%25")
+        .replace('/', "%2F")
+        .replace(' ', "%20")
+}
+
+fn is_anubis(text: &str) -> bool {
+    text.contains("Making sure you're not a bot")
+        || text.contains("Protected by <a href=\"https://github.com/TecharoHQ/anubis")
+        || text.contains("anubis-script-error")
+}
+
+fn raw_file_url(api_url: &str, owner: &str, repo: &str, branch: &str, path: &str) -> String {
+    format!(
+        "{}/{}/{}/raw/{}/{}",
+        api_url.trim_end_matches('/'),
+        owner,
+        repo,
+        encode_ref(branch),
+        path.trim_start_matches('/')
+    )
+}
+
+/// Достать имена *.spec из HTML-листинга ветки (Gitea/Gogs-подобный UI).
+fn extract_spec_paths(html: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut rest = html;
+    while let Some(index) = rest.find("href=\"") {
+        rest = &rest[index + 6..];
+        let Some(end) = rest.find('"') else {
+            break;
+        };
+        let href = &rest[..end];
+        let name = href
+            .split(['?', '#'])
+            .next()
+            .and_then(|value| value.rsplit('/').next())
+            .unwrap_or("");
+        if name.ends_with(".spec") && !out.iter().any(|existing| existing == name) {
+            out.push(name.to_string());
+        }
+        rest = &rest[end + 1..];
+    }
+    out
 }
 
 fn paginated(items: Vec<Value>, page: u32, per_page: u32, kind: &str) -> Value {
@@ -1697,6 +1922,26 @@ pub struct ProjectArgs {
     pub name: String,
     #[serde(default)]
     pub include_refs: bool,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct ProjectFileArgs {
+    /// [owner/]project
+    pub project: String,
+    /// path inside the branch, e.g. "0ad.spec"
+    pub path: String,
+    pub branch: Option<String>,
+    /// maximum bytes to return (default 1 MiB)
+    pub max_bytes: Option<usize>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct SpecArgs {
+    /// [owner/]project
+    pub project: String,
+    pub branch: Option<String>,
+    /// explicit path; if omitted, tries <project>.spec and scans the branch listing
+    pub path: Option<String>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -2218,10 +2463,13 @@ url = "http://127.0.0.1:11434"
             .iter()
             .map(|t| t.name.to_string())
             .collect();
+        assert_eq!(names.len(), 47, "unexpected tool count: {names:?}");
         for expected in [
             "abf_search",
             "abf_info",
             "abf_project_get",
+            "abf_project_file",
+            "abf_spec_get",
             "abf_platform_list",
             "abf_platform_get",
             "abf_arch_list",
@@ -2472,6 +2720,81 @@ url = "http://127.0.0.1:11434"
             .unwrap_or_default();
         assert!(text.contains("\"content\""), "unexpected result: {text}");
         assert!(text.contains("project,repository,platform"));
+        mock.join();
+    }
+
+    #[test]
+    fn extracts_spec_paths_from_branch_listing() {
+        let html = r#"
+            <a href="/djam/0ad/src/branch/rosa2016.1/0ad.spec">0ad.spec</a>
+            <a href="/djam/0ad/src/branch/rosa2016.1/README.md">README.md</a>
+            <a href="/djam/0ad/src/branch/rosa2016.1/0ad.spec?raw=1">again</a>
+        "#;
+        assert_eq!(extract_spec_paths(html), vec!["0ad.spec".to_string()]);
+    }
+
+    #[test]
+    fn detects_anubis_challenge() {
+        assert!(is_anubis("<h1>Making sure you're not a bot!</h1>"));
+        assert!(!is_anubis("Name: 0ad\nVersion: 0.28.0\n"));
+    }
+
+    #[test]
+    fn raw_url_encodes_branch_slashes() {
+        assert_eq!(
+            raw_file_url(
+                "https://abf.example",
+                "djam",
+                "0ad",
+                "back/port",
+                "0ad.spec"
+            ),
+            "https://abf.example/djam/0ad/raw/back%2Fport/0ad.spec"
+        );
+    }
+
+    #[tokio::test]
+    async fn project_file_reads_raw_text_without_clone() {
+        let mock = MockServer::new(3, |path| {
+            if path.contains("/api/v1/projects/get_id.json") {
+                (200, json!({"project":{"id":1}}).to_string())
+            } else if path.contains("/api/v1/projects/1.json") {
+                (
+                    200,
+                    json!({"project":{
+                        "id":1,
+                        "fullname":"djam/0ad",
+                        "default_branch":"rosa2016.1"
+                    }})
+                    .to_string(),
+                )
+            } else if path.contains("/djam/0ad/raw/rosa2016.1/0ad.spec") {
+                (200, "Name: 0ad\nVersion: 0.28.0\nRelease: 1\n".to_string())
+            } else {
+                (404, "{}".to_string())
+            }
+        });
+        let cfg = mock_config(
+            &mock.url,
+            &std::env::temp_dir().join(format!("abf-mcp-file-{}", std::process::id())),
+        );
+        let server = AbfMcpServer::new(Arc::new(AppState::new(Arc::new(cfg))));
+        let out = server
+            .abf_project_file(Parameters(ProjectFileArgs {
+                project: "djam/0ad".to_string(),
+                path: "0ad.spec".to_string(),
+                branch: None,
+                max_bytes: None,
+            }))
+            .await
+            .unwrap();
+        let text = out
+            .content
+            .iter()
+            .find_map(|c| c.as_text())
+            .map(|t| t.text.clone())
+            .unwrap_or_default();
+        assert!(text.contains("Name: 0ad"), "unexpected result: {text}");
         mock.join();
     }
 }

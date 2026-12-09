@@ -78,6 +78,27 @@
 Вывод: `pull_request_list` полезен глобально с `filter: "all"`;
 project-specific вариант нужно проверять на проектах, где PR точно есть.
 
+## Чтение файлов без clone (0.5.0)
+
+Документация 2015 года не описывает чтение отдельного файла, но git-фронтенд
+ABF отдаёт raw-URL:
+
+```
+GET {abf_url}/{owner}/{project}/raw/{branch}/{path}
+```
+
+С Basic Auth это работает без клонирования:
+
+- `abf_project_file({ project, path, branch? })` — один файл;
+- `abf_spec_get({ project, branch?, path? })` — ищет `<project>.spec`, затем
+  сканирует HTML-листинг ветки `/{owner}/{project}/src/branch/{branch}/`.
+
+Важно: на `abf.rosa.ru` raw-URL и web-листинг закрыты **Anubis** (HTML-челлендж
+даже с Basic Auth). Инструменты детектируют это и переходят на git-fallback:
+bare-клон с `--filter=blob:none` в `/tmp/abf_cache/git` + `git show`. Это
+дороже raw-URL, но не требует полного рабочего clone на каждый файл и
+переиспользует кэш.
+
 ## Рекомендации на будущее
 
 - Захватывать `Link` header в `rabf::ApiClient`, чтобы пагинация была точной.

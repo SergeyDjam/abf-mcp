@@ -1,6 +1,6 @@
 # abf-mcp — MCP‑сервер для ABF
 
-Версия **0.4.2** · [CHANGELOG](CHANGELOG.md) · [GPLv3](LICENSE) ·
+Версия **0.5.0** · [CHANGELOG](CHANGELOG.md) · [GPLv3](LICENSE) ·
 [Бэклог](BACKLOG.md)
 
 MCP‑сервер для сборочной фермы ABF. Даёт AI‑агентам типизированный доступ к
@@ -12,7 +12,7 @@ ABF API, FileStore, git‑операциям и полному циклу сбо
 
 ## Возможности
 
-- **45 инструментов**: справочники, проекты, сборки, публикация, FileStore,
+- **47 инструментов**: справочники, проекты, сборки, публикация, FileStore,
   git clone, Ollama‑планирование/диагностика/changelog, полный цикл и
   серверное перечисление проектов владельца/репозитория с экспортом CSV/JSON.
 - **3 промпта**: `abf-cycle`, `abf-build-prepare`, `abf-project-audit`.
@@ -27,6 +27,9 @@ ABF API, FileStore, git‑операциям и полному циклу сбо
   требуют `confirm = true`.
 - **Песочница путей**: `abf_filestore_upload`, `abf_filestore_fetch` и
   `abf_git_clone` работают только внутри `mcp.allowed_roots`.
+- **Чтение файлов без clone**: `abf_project_file` и `abf_spec_get` получают
+  файл/spec по raw-URL ABF с Basic Auth; если raw закрыт Anubis — git-fallback
+  через кэш `git show`.
 
 ## Сборка и тесты
 
@@ -118,7 +121,7 @@ HTTP‑эндпоинт: `POST http://<host>:<port>/mcp`. Если задан `b
 
 ```sh
 curl -s http://127.0.0.1:8223/health
-# {"status":"ok","name":"abf-mcp","version":"0.4.2"}
+# {"status":"ok","name":"abf-mcp","version":"0.5.0"}
 ```
 
 Ручной MCP‑запрос:
@@ -274,6 +277,8 @@ state_dir = "/tmp/abf_cache/cycles"
 | `abf_search` | поиск users/groups/platforms/projects |
 | `abf_info` | списки с фильтрами и `-o` |
 | `abf_project_get` | проект + git refs |
+| `abf_project_file` | один файл из git-проекта (raw, без clone) |
+| `abf_spec_get` | `.spec` из корня ветки (без clone) |
 | `abf_platform_list` / `abf_platform_get` | платформы |
 | `abf_platform_list_for_build` | платформы, доступные для сборки |
 | `abf_arch_list` | архитектуры |
@@ -356,7 +361,7 @@ state_dir = "/tmp/abf_cache/cycles"
 - [`docs/opencode-desktop.md`](docs/opencode-desktop.md) — подключение к
   OpenCode Desktop (stdio и HTTP, CLI, диагностика).
 - [`docs/configuration.md`](docs/configuration.md) — полный справочник конфига.
-- [`docs/tools.md`](docs/tools.md) — 45 инструментов, аргументы, коды ошибок.
+- [`docs/tools.md`](docs/tools.md) — 47 инструментов, аргументы, коды ошибок.
 - [`docs/healthcheck.md`](docs/healthcheck.md) — smoke-проверка и сценарий
   «репозитории владельца».
 - [`docs/api-2015-notes.md`](docs/api-2015-notes.md) — сверка с документацией
